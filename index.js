@@ -5,8 +5,9 @@
 import https from 'node:https'
 import { spawn, execFileSync } from 'node:child_process'
 import fs from 'node:fs'
+import { randomUUID } from 'node:crypto'
 
-export const inject = ['webServer', 'speechToText', 'workingDirectory', 'workspaceRegistry']
+export const inject = ['webServer', 'speechToText', 'workingDirectory', 'workspaceRegistry', 'sessionController', 'sessions']
 export const name = 'kvm-live'
 
 const CHROME = '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'
@@ -124,11 +125,71 @@ export function apply(ctx, config = {}) {
   }
   try { ensureTranscriptFile() } catch (e) { rawlog('transcript init failed', String(e.message || e)) }
 
+  // A real DSH Session in the current workspace (the sidebar "工作区" list),
+  // titled KVM Live 会话记录, like the QQ Bot session. Every log line is appended
+  // as a user/message event so it is readable from the normal conversation view.
+  let kvmSessionId = null
+  try { kvmSessionId = JSON.parse(fs.readFileSync(dshHome + '/kvm-live.session.json', 'utf8')).sessionId || null } catch {}
+  let sessionQueue = Promise.resolve()
+  function saveKvmSessionId(id) {
+    try {
+      const f = dshHome + '/kvm-live.session.json'
+      fs.writeFileSync(f, JSON.stringify({ sessionId: id }) + '\n')
+      try { fs.chmodSync(f, 0o600) } catch {}
+    } catch (e) { rawlog('session id write failed', String(e.message || e)) }
+  }
+  async function ensureKvmSession() {
+    if (kvmSessionId) return kvmSessionId
+    const ws = ctx.workspaceRegistry.list()[0]
+    if (!ws) throw new Error('no workspace to attach the KVM Live session to')
+    const created = await ctx.sessionController.create({ workspaceId: ws.id })
+    kvmSessionId = created.sessionId
+    saveKvmSessionId(kvmSessionId)
+    try { await ctx.sessionController.rename({ sessionId: kvmSessionId, title: 'KVM Live 会话记录' }) }
+    catch (e) { rawlog('session rename failed', String(e.message || e)) }
+    rawlog('kvm session created', kvmSessionId)
+    return kvmSessionId
+  }
+  function appendToKvmSession(kind, text) {
+    sessionQueue = sessionQueue.then(async () => {
+      const id = await ensureKvmSession()
+      let sess = null
+      try { sess = ctx.sessions.get(id) } catch {}
+      if (!sess) {
+        const r = await ctx.sessionController.resolveAgent(id)
+        if (r && r.agent) sess = r.agent.session
+        else throw new Error('resolveAgent: ' + (r && r.error ? (r.error.message || String(r.error)) : 'no agent'))
+      }
+      const d = new Date()
+      const label = ({ user: '用户', agent: '模型', action: '动作', system: '系统', error: '错误', say: '回复', done: '完成' })[kind] || kind
+      const t = pad2(d.getHours()) + ':' + pad2(d.getMinutes()) + ':' + pad2(d.getSeconds())
+      const msg = '[' + t + '] ' + label + '：' + String(text).slice(0, 4000)
+      let lastTurn = 0
+      try {
+        for (const ev of sess.snapshotEvents()) {
+          if ((ev.type === 'turn/start' || ev.type === 'turn/end') && ev.data && typeof ev.data.turn === 'number') lastTurn = Math.max(lastTurn, ev.data.turn)
+        }
+      } catch {}
+      const turn = lastTurn + 1
+      // A complete minimal turn: without a turn the session stays "blank" and is
+      // hidden from the workspace sidebar list.
+      sess.append([
+        ['turn/start', { turn }],
+        ['step/start', { turn, step: 1 }],
+        ['user/message', { role: 'user', content: [{ type: 'text', text: msg }], source: { kind: 'user' }, id: randomUUID() }, { surfaceOp: 'append' }],
+        ['step/end', { turn, step: 1 }],
+        ['turn/end', { turn, reason: { kind: 'completed' } }],
+      ])
+      try { await ctx.sessions.flush(sess) } catch (e) { rawlog('kvm session flush failed', String(e.message || e)) }
+    }).catch((e) => { rawlog('kvm session append failed', String(e.message || e)) })
+  }
+
   const addLog = (kind, text) => {
     S.live.log.push({ t: Date.now(), kind, text: String(text).slice(0, 2000) })
     if (S.live.log.length > 200) S.live.log.splice(0, S.live.log.length - 200)
     rawlog('log', kind, String(text).slice(0, 300))
     appendTranscript(kind, text)
+    appendToKvmSession(kind, text)
   }
 
   // ---------------------------------------------------------------- GLKVM HTTPS
@@ -293,7 +354,18 @@ export function apply(ctx, config = {}) {
       }
       if (!targets) throw new Error('Helper Chrome 没有启动（远程调试端口 ' + DEBUG_PORT + '）')
     }
-    const page = targets.find((t) => t.type === 'page')
+    let page = targets.find((t) => t.type === 'page')
+    if (!page) {
+      // The Chrome process is up but its tab/window was closed: open a fresh
+      // tab through the DevTools HTTP endpoint (PUT is required by Chrome).
+      try {
+        const r = await fetch('http://127.0.0.1:' + DEBUG_PORT + '/json/new?about:blank', { method: 'PUT' })
+        if (r.ok) page = await r.json()
+      } catch (e) { rawlog('json/new failed', String(e.message || e)) }
+      if (!page) {
+        try { targets = await fetchJson('http://127.0.0.1:' + DEBUG_PORT + '/json'); page = targets.find((t) => t.type === 'page') } catch {}
+      }
+    }
     if (!page) throw new Error('Chrome 里没有 page target')
     cdp = await cdpConnect(page.webSocketDebuggerUrl)
     await cdp.call('Page.enable')
@@ -624,6 +696,7 @@ export function apply(ctx, config = {}) {
       log: S.live.log.slice(-80),
       error: S.lastError,
       config: { kvmHost: settings.host, kvmUser: settings.user, passwordSet: !!settings.password },
+      kvmSessionId: kvmSessionId || null,
     }
   }
 
@@ -728,5 +801,6 @@ export function apply(ctx, config = {}) {
   }
 
   ctx.effect(() => ctx.webServer.register({ kind: 'prefix', path: '/api/kvm-live', auth: 'required', handler: handle }), 'kvm-live routes')
+
   rawlog('plugin applied; kvmHost=', settings.host)
 }

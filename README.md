@@ -8,7 +8,7 @@ A [DeepSeek Harness](https://github.com/deepseek-ai) (DSH) plugin that puts a **
 - Click **停止** → leave Live; now hold **Option+Space** to push-to-talk one request. You can also type a request below the screen.
 - **Take over at any time**: click the remote screen, or press **接管**. The agent aborts, and your mouse clicks, dragging, wheel and keyboard go straight to the remote computer. Press 开始 again to resume Live.
 - The header has a **traffic-light dot** (green = KVM online, red = not connected) just left of **设置**, and a **全屏 / 取消全屏** button to its right.
-- The KVM Live transcript is written into the DSH workspace: `kvm-live-sessions/YYYY-MM-DD.md` (and there is a copy at `/tmp/dsh-kvm-live.log`).
+- The KVM Live transcript is written into the DSH workspace: `kvm-live-sessions/YYYY-MM-DD.md` (and there is a copy at `/tmp/dsh-kvm-live.log`). It also appears as a real DSH session **KVM Live 会话记录** in the default Workspace group of the sidebar — expand 默认工作区 and click it to read the conversation view (each log line is a turn in that session).
 
 ## How it works
 

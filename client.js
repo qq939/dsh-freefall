@@ -6,6 +6,7 @@ window.__ModuleLoader__.load({
     const { useState, useEffect, useRef, useCallback } = React
 
     const PANEL_ID = 'kvm-live'
+    let clientCtx = null
 
     function KvmIcon(props) {
       const size = (props && props.size) || 18
@@ -123,6 +124,16 @@ window.__ModuleLoader__.load({
         const id = setInterval(refreshState, 700)
         return () => clearInterval(id)
       }, [refreshState])
+      const lastProjRefreshRef = useRef('')
+      useEffect(() => {
+        const sid = st && st.kvmSessionId
+        if (!sid || !clientCtx || !clientCtx.sessions || typeof clientCtx.sessions.refreshProjections !== 'function') return
+        const tail = st.log && st.log.length ? st.log[st.log.length - 1].t : 0
+        const sig = sid + ':' + tail
+        if (lastProjRefreshRef.current === sig) return
+        lastProjRefreshRef.current = sig
+        try { Promise.resolve(clientCtx.sessions.refreshProjections(sid)).catch(() => {}) } catch (e) {}
+      }, [st])
 
       // cycle the frame URL so the <img> reloads about every 650ms
       useEffect(() => {
@@ -509,8 +520,9 @@ window.__ModuleLoader__.load({
     }
 
     return {
-      inject: ['slots'],
+      inject: ['slots', 'sessions'],
       apply(ctx) {
+        clientCtx = ctx
         ctx.slots.inject('sidebar.panellist', () => ctx.slots.register({
           name: 'sidebar.panellist', id: PANEL_ID, order: 25,
           label: () => 'KVM Live',

@@ -6,7 +6,7 @@ import https from 'node:https'
 import { spawn, execFileSync } from 'node:child_process'
 import fs from 'node:fs'
 
-export const inject = ['webServer', 'speechToText']
+export const inject = ['webServer', 'speechToText', 'workingDirectory', 'workspaceRegistry']
 export const name = 'kvm-live'
 
 const CHROME = '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'
@@ -91,10 +91,44 @@ export function apply(ctx, config = {}) {
   let cdp = null
   let bringUpPromise = null
 
+  // The KVM Live transcript is also written into the DSH workspace so it can be
+  // found from the workspace files: <workspace>/kvm-live-sessions/YYYY-MM-DD.md
+  const workspaceDir = (() => {
+    try {
+      const list = ctx.workspaceRegistry.list()
+      if (list && list.length) return String(list[0].path || list[0].directory || list[0].root || '')
+    } catch {}
+    try { const d = ctx.workingDirectory.defaultDirectory; return typeof d === 'string' ? d : '' } catch { return '' }
+  })()
+  const sessionsDir = String(config.sessionsDir || ((workspaceDir || dshHome) + '/kvm-live-sessions'))
+  rawlog('transcript dir', sessionsDir)
+  const pad2 = (n) => String(n).padStart(2, '0')
+  const dayFile = (d = new Date()) => sessionsDir + '/' + d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate()) + '.md'
+  function ensureTranscriptFile(d = new Date()) {
+    const p = dayFile(d)
+    if (!fs.existsSync(p)) {
+      fs.mkdirSync(sessionsDir, { recursive: true })
+      fs.writeFileSync(p, '# KVM Live 会话记录 ' + d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate()) + '\n\n')
+    }
+    return p
+  }
+  function appendTranscript(kind, text) {
+    try {
+      const d = new Date()
+      const p = ensureTranscriptFile(d)
+      const label = ({ user: '用户', agent: '模型', action: '动作', system: '系统', error: '错误', say: '回复', done: '完成' })[kind] || kind
+      const t = pad2(d.getHours()) + ':' + pad2(d.getMinutes()) + ':' + pad2(d.getSeconds())
+      const body = String(text).replace(/\n/g, '\n  ')
+      fs.appendFileSync(p, '- ' + t + ' **' + label + '**：' + body + '\n')
+    } catch (e) { rawlog('transcript write failed', String(e.message || e)) }
+  }
+  try { ensureTranscriptFile() } catch (e) { rawlog('transcript init failed', String(e.message || e)) }
+
   const addLog = (kind, text) => {
     S.live.log.push({ t: Date.now(), kind, text: String(text).slice(0, 2000) })
     if (S.live.log.length > 200) S.live.log.splice(0, S.live.log.length - 200)
     rawlog('log', kind, String(text).slice(0, 300))
+    appendTranscript(kind, text)
   }
 
   // ---------------------------------------------------------------- GLKVM HTTPS

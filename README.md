@@ -7,6 +7,8 @@ A [DeepSeek Harness](https://github.com/deepseek-ai) (DSH) plugin that puts a **
 - Click **开始** (top-left) → **Live**: the microphone stays on, voice activity detection cuts utterances automatically, DeepSeek sees the screenshot and emits Freefall-style commands, which go to the GLKVM as USB HID input.
 - Click **停止** → leave Live; now hold **Option+Space** to push-to-talk one request. You can also type a request below the screen.
 - **Take over at any time**: click the remote screen, or press **接管**. The agent aborts, and your mouse clicks, dragging, wheel and keyboard go straight to the remote computer. Press 开始 again to resume Live.
+- The header has a **traffic-light dot** (green = KVM online, red = not connected) just left of **设置**, and a **全屏 / 取消全屏** button to its right.
+- The KVM Live transcript is written into the DSH workspace: `kvm-live-sessions/YYYY-MM-DD.md` (and there is a copy at `/tmp/dsh-kvm-live.log`).
 
 ## How it works
 
@@ -22,7 +24,7 @@ A [DeepSeek Harness](https://github.com/deepseek-ai) (DSH) plugin that puts a **
 
 This repository is a DSH bundle (`dsh.bundle.patch` → `cordis.patch.yml`). From the DSH app: **插件 → 添加插件 → 选择本地目录** and pick this folder, or use `plugin_manager install_bundle <path>`.
 
-Requires a DSH profile that mounts `webServer` and `speechToText` (the voice-input bundle provides the latter).
+Requires a DSH profile that mounts `webServer`, `speechToText` (the voice-input bundle provides the latter), `workingDirectory` and `workspaceRegistry` (both ship with the Web/Desktop app).
 
 ### Configuration
 

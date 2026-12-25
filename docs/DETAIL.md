@@ -9,6 +9,8 @@ A DSH panel that shows the desktop of the computer attached to the GLKVM and let
 3. The agent looks at the screenshot, emits Freefall-style commands (`click`, `double`, `drag`, `scroll`, `type`, `press`, `wait`, `say`, `done`) and they are sent to the GLKVM as USB HID input.
 4. **Take over at any time.** Click the remote screen or press 接管: the agent stops and your mouse / keyboard goes straight to the remote computer. Move/click on the image and type while the view is focused. Press 开始 again to resume Live.
 
+The header's traffic-light dot is green when the KVM is online (red otherwise); **设置** and **全屏 / 取消全屏** sit to its right. Every log line is also appended to `<workspace>/kvm-live-sessions/YYYY-MM-DD.md` so the session content can be found from the workspace files.
+
 ## What it uses
 
 - GLKVM (GL.iNet, kvmd 4.82) HTTPS API: `POST /api/auth/login`, `POST /api/hid/events/...`, `GET /api/hid`.

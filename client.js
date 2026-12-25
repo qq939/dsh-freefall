@@ -98,7 +98,10 @@ window.__ModuleLoader__.load({
       const [cfgHost, setCfgHost] = useState('')
       const [cfgPass, setCfgPass] = useState('')
       const [cfgMsg, setCfgMsg] = useState('')
+      const [isFull, setIsFull] = useState(false)
+      const [fixedFull, setFixedFull] = useState(false)
 
+      const rootRef = useRef(null)
       const stRef = useRef(null); stRef.current = st
       const imgRef = useRef(null)
       const stageRef = useRef(null)
@@ -425,14 +428,45 @@ window.__ModuleLoader__.load({
       }
       const cfgInput = { fontSize: 13, padding: '5px 8px', borderRadius: 6, border: '1px solid var(--dsw-alias-border-l1)', background: 'var(--dsw-alias-bg-base)', color: 'inherit', outline: 'none' }
 
-      return h('div', { style: { display: 'flex', flexDirection: 'column', width: '100%', height: '100%', minWidth: 0, minHeight: 0, overflow: 'hidden', background: 'var(--dsw-alias-bg-base)', color: 'var(--dsw-alias-label-primary)' } },
+      useEffect(() => {
+        const onChange = () => setIsFull(!!document.fullscreenElement)
+        document.addEventListener('fullscreenchange', onChange)
+        return () => document.removeEventListener('fullscreenchange', onChange)
+      }, [])
+
+      const fullNow = isFull || fixedFull
+      const toggleFull = async () => {
+        if (fullNow) {
+          if (fixedFull) setFixedFull(false)
+          if (document.fullscreenElement) { try { await document.exitFullscreen() } catch (e) {} }
+          setIsFull(false)
+          return
+        }
+        const el = rootRef.current
+        if (el && el.requestFullscreen) {
+          try { await el.requestFullscreen(); return } catch (e) {}
+        }
+        setFixedFull(true)
+      }
+
+      const rootStyle = { display: 'flex', flexDirection: 'column', width: '100%', height: '100%', minWidth: 0, minHeight: 0, overflow: 'hidden', background: 'var(--dsw-alias-bg-base)', color: 'var(--dsw-alias-label-primary)' }
+      if (fixedFull) Object.assign(rootStyle, { position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, zIndex: 9999, width: '100vw', height: '100vh' })
+
+      return h('div', { ref: rootRef, style: rootStyle },
         h('div', { style: { display: 'flex', alignItems: 'center', gap: 10, padding: '8px 12px', borderBottom: '1px solid var(--dsw-alias-border-l1)', flexShrink: 0, flexWrap: 'wrap' } },
           h('button', { onClick: () => postCmd({ op: live.active ? 'stop' : 'start' }), style: btn(true) }, live.active ? '停止' : '开始'),
           h('button', { onClick: () => postCmd({ op: 'takeover' }), style: btn(false), title: '暂停 Live，让自己直接操作远程电脑' }, '接管'),
           h('span', { style: { fontSize: 12, color: 'var(--dsw-alias-label-secondary)' } }, statusText),
           h('span', { style: { flex: 1 } }),
+          h('span', {
+            title: st && st.connected ? 'KVM 在线' : 'KVM 未连接',
+            'aria-label': st && st.connected ? 'KVM 在线' : 'KVM 未连接',
+            style: { display: 'inline-block', width: 10, height: 10, borderRadius: '50%', flexShrink: 0,
+              background: st && st.connected ? 'var(--dsw-alias-state-success-primary)' : 'var(--dsw-alias-state-error-primary)',
+              boxShadow: '0 0 0 1px rgba(0,0,0,.12)' },
+          }),
           h('button', { onClick: openCfg, style: Object.assign({}, btn(false), { padding: '5px 10px' }), title: 'GLKVM 地址和登录密码' }, '设置'),
-          h('span', { style: { fontSize: 11, color: 'var(--dsw-alias-label-secondary)' } }, 'KVM ' + (st && st.connected ? '在线' : '未连接')),
+          h('button', { onClick: toggleFull, style: Object.assign({}, btn(false), { padding: '5px 10px' }), title: fullNow ? '退出全屏' : '全屏显示 KVM 桌面' }, fullNow ? '取消全屏' : '全屏'),
         ),
         showCfg ? h('div', { style: { display: 'flex', alignItems: 'center', gap: 8, padding: '8px 12px', borderBottom: '1px solid var(--dsw-alias-border-l1)', flexShrink: 0, flexWrap: 'wrap', background: 'var(--dsw-alias-bg-layer-1)' } },
           h('span', { style: { fontSize: 12, color: 'var(--dsw-alias-label-secondary)' } }, 'GLKVM 地址'),

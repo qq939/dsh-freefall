@@ -26,7 +26,9 @@ Requires a DSH profile that mounts `webServer` and `speechToText` (the voice-inp
 
 ### Configuration
 
-Per-machine settings are not committed. Put them in `~/.dsh/kvm-live.local.json` (chmod 600):
+The simplest way: click **设置** in the top-right of the KVM Live panel, enter the **GLKVM 地址** and **密码** (user defaults to `admin`), and press 保存. It is written to `~/.dsh/kvm-live.local.json` (chmod 600) and is **not** uploaded to GitHub. Saving reconnects the panel.
+
+Per-machine settings are not committed. They live in `~/.dsh/kvm-live.local.json` (chmod 600) — the same file the 设置 dialog edits:
 
 ```json
 {

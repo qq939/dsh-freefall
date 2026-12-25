@@ -65,13 +65,20 @@ const VIDEO_EXPR = `(() => {
 })()`
 
 export function apply(ctx, config = {}) {
-  // Machine-local values (host / password) are not committed: config, env or a
-  // private ~/.dsh/kvm-live.local.json outside this repository supplies them.
-  let local = {}
-  try { local = JSON.parse(fs.readFileSync((process.env.DSH_HOME || ((process.env.HOME || '') + '/.dsh')) + '/kvm-live.local.json', 'utf8')) } catch {}
-  const kvmHost = String(config.kvmHost || local.kvmHost || process.env.KVM_LIVE_HOST || '')
-  const kvmUser = String(config.kvmUser || local.kvmUser || process.env.KVM_LIVE_USER || 'admin')
-  const kvmPassword = String(config.kvmPassword || local.kvmPassword || process.env.KVM_LIVE_PASSWORD || '')
+  // Machine-local values (host / password) are not committed. They are kept in
+  // ~/.dsh/kvm-live.local.json (chmod 600) and can be edited from the panel's
+  // top-right 设置 dialog; config / env fill any gap.
+  const dshHome = process.env.DSH_HOME || ((process.env.HOME || '') + '/.dsh')
+  const localConfigPath = dshHome + '/kvm-live.local.json'
+  const readLocalConfig = () => { try { return JSON.parse(fs.readFileSync(localConfigPath, 'utf8')) } catch { return {} } }
+  const settings = { host: '', user: 'admin', password: '' }
+  const applySettings = () => {
+    const local = readLocalConfig()
+    settings.host = String(local.kvmHost || config.kvmHost || process.env.KVM_LIVE_HOST || '')
+    settings.user = String(local.kvmUser || config.kvmUser || process.env.KVM_LIVE_USER || 'admin')
+    settings.password = String(local.kvmPassword || config.kvmPassword || process.env.KVM_LIVE_PASSWORD || '')
+  }
+  applySettings()
   const model = String(config.model || 'deepseek-flash')
   const maxSteps = Math.max(1, Math.min(30, Number(config.maxSteps || 8)))
 
@@ -96,7 +103,7 @@ export function apply(ctx, config = {}) {
       const h = { ...headers }
       if (S.authToken) h.cookie = 'auth_token=' + S.authToken
       if (body) h['content-length'] = Buffer.byteLength(body)
-      const req = https.request({ host: kvmHost, port: 443, method, path, headers: h, rejectUnauthorized: false }, (res) => {
+      const req = https.request({ host: settings.host, port: 443, method, path, headers: h, rejectUnauthorized: false }, (res) => {
         const chunks = []
         res.on('data', (c) => chunks.push(c))
         res.on('end', () => resolve({ status: res.statusCode, headers: res.headers, body: Buffer.concat(chunks) }))
@@ -109,9 +116,9 @@ export function apply(ctx, config = {}) {
   }
 
   async function kvmLogin() {
-    if (!kvmHost) throw new Error('kvmHost 未配置：在插件 config.kvmHost、环境变量 KVM_LIVE_HOST 或 ~/.dsh/kvm-live.local.json 中设置 GLKVM 的地址')
-    if (!kvmPassword) throw new Error('kvmPassword 未配置：在插件 config.kvmPassword、环境变量 KVM_LIVE_PASSWORD 或 ~/.dsh/kvm-live.local.json 中设置 GLKVM 的网页登录密码')
-    const body = new URLSearchParams({ user: kvmUser, passwd: kvmPassword }).toString()
+    if (!settings.host) throw new Error('请点右上角「设置」填写 GLKVM 地址（或 config.kvmHost / KVM_LIVE_HOST）')
+    if (!settings.password) throw new Error('请点右上角「设置」填写 GLKVM 登录密码（或 config.kvmPassword / KVM_LIVE_PASSWORD）')
+    const body = new URLSearchParams({ user: settings.user, passwd: settings.password }).toString()
     const r = await httpReq('POST', '/api/auth/login', { body, headers: { 'content-type': 'application/x-www-form-urlencoded' } })
     let j
     try { j = JSON.parse(r.body.toString('utf8')) } catch { throw new Error('GLKVM login HTTP ' + r.status) }
@@ -259,12 +266,12 @@ export function apply(ctx, config = {}) {
     await cdp.call('Runtime.enable')
     await cdp.call('Network.enable')
     if (!S.authToken) await kvmLogin()
-    await cdp.call('Network.setCookie', { name: 'auth_token', value: S.authToken, domain: kvmHost, path: '/', secure: true, httpOnly: true, sameSite: 'Strict' })
+    await cdp.call('Network.setCookie', { name: 'auth_token', value: S.authToken, domain: settings.host, path: '/', secure: true, httpOnly: true, sameSite: 'Strict' })
 
     let v = { w: 0 }
     try { v = JSON.parse(await evalValue(VIDEO_EXPR)) } catch {}
     if (!v || !v.w) {
-      await cdp.call('Page.navigate', { url: 'https://' + kvmHost + '/#/' })
+      await cdp.call('Page.navigate', { url: 'https://' + settings.host + '/#/' })
     }
     for (let i = 0; i < 60; i++) {
       if (v && v.w) break
@@ -582,7 +589,23 @@ export function apply(ctx, config = {}) {
       live: { active: S.live.active, busy: S.live.busy },
       log: S.live.log.slice(-80),
       error: S.lastError,
+      config: { kvmHost: settings.host, kvmUser: settings.user, passwordSet: !!settings.password },
     }
+  }
+
+  function saveSettings(next) {
+    const merged = Object.assign({}, readLocalConfig(), next)
+    try {
+      fs.writeFileSync(localConfigPath, JSON.stringify(merged, null, 2) + '\n')
+      try { fs.chmodSync(localConfigPath, 0o600) } catch {}
+    } catch (e) { throw new Error('写入配置失败：' + (e.message || e)) }
+    applySettings()
+    S.authToken = null
+    S.frame = { data: null, w: 0, h: 0, at: 0, version: S.frame.version + 1 }
+    try { if (cdp && cdp.ws) cdp.ws.close() } catch {}
+    cdp = null
+    S.lastError = null
+    addLog('system', '配置已保存，正在重新连接 GLKVM…')
   }
 
   async function handleCmd(req, res) {
@@ -615,6 +638,16 @@ export function apply(ctx, config = {}) {
             runGoal(text).catch((e) => addLog('error', String(e.message || e)))
           } catch (e) { addLog('error', '语音识别失败：' + (e.message || e)) }
         })()
+      } else if (d.op === 'config') {
+        const host = String(d.host || '').trim()
+        if (!host) return json(res, 400, { ok: false, error: '请填写 GLKVM 地址' })
+        const user = String(d.user || '').trim() || 'admin'
+        const password = typeof d.password === 'string' ? d.password : ''
+        const next = { kvmHost: host, kvmUser: user }
+        if (password) next.kvmPassword = password
+        try { saveSettings(next) } catch (e) { return json(res, 500, { ok: false, error: String(e.message || e) }) }
+        bringUp().catch(() => {})
+        return json(res, 200, statePayload())
       } else if (d.op === 'input') {
         await handleInput(d)
       } else {
@@ -661,5 +694,5 @@ export function apply(ctx, config = {}) {
   }
 
   ctx.effect(() => ctx.webServer.register({ kind: 'prefix', path: '/api/kvm-live', auth: 'required', handler: handle }), 'kvm-live routes')
-  rawlog('plugin applied; kvmHost=', kvmHost)
+  rawlog('plugin applied; kvmHost=', settings.host)
 }

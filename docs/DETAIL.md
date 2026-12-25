@@ -4,7 +4,7 @@ A DSH panel that shows the desktop of the computer attached to the GLKVM and let
 
 ## Use
 
-1. Click **KVM Live** in the left sidebar. The peer desktop appears.
+1. Click **KVM Live** in the left sidebar. The peer desktop appears. If it is not configured yet, click **设置** in the top-right and fill the GLKVM address and password (saved to `~/.dsh/kvm-live.local.json` via the host, chmod 600); the panel reconnects.
 2. Click **开始** (top-left) to enter Live: the microphone stays on and the browser does voice-activity detection, so just speak. Click **停止** to leave Live; then hold **Option+Space** to push-to-talk one request, or type in the box below the screen.
 3. The agent looks at the screenshot, emits Freefall-style commands (`click`, `double`, `drag`, `scroll`, `type`, `press`, `wait`, `say`, `done`) and they are sent to the GLKVM as USB HID input.
 4. **Take over at any time.** Click the remote screen or press 接管: the agent stops and your mouse / keyboard goes straight to the remote computer. Move/click on the image and type while the view is focused. Press 开始 again to resume Live.

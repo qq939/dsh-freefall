@@ -94,6 +94,10 @@ window.__ModuleLoader__.load({
       const [recording, setRecording] = useState(false)
       const [liveMic, setLiveMic] = useState('off')
       const [notice, setNotice] = useState('')
+      const [showCfg, setShowCfg] = useState(false)
+      const [cfgHost, setCfgHost] = useState('')
+      const [cfgPass, setCfgPass] = useState('')
+      const [cfgMsg, setCfgMsg] = useState('')
 
       const stRef = useRef(null); stRef.current = st
       const imgRef = useRef(null)
@@ -400,14 +404,45 @@ window.__ModuleLoader__.load({
 
       const frameSrc = '/api/kvm-live/frame?t=' + frameSeq
 
+      const openCfg = () => {
+        if (!showCfg) { setCfgHost((st && st.config && st.config.kvmHost) || ''); setCfgPass(''); setCfgMsg('') }
+        setShowCfg(!showCfg)
+      }
+      const saveCfg = async () => {
+        const host = cfgHost.trim()
+        if (!host) { setCfgMsg('请填写 GLKVM 地址'); return }
+        setCfgMsg('保存中…')
+        try {
+          const r = await fetch('/api/kvm-live/cmd', {
+            method: 'POST', headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({ op: 'config', host, user: (st && st.config && st.config.kvmUser) || 'admin', password: cfgPass }),
+          })
+          const j = await r.json()
+          if (j && j.ok === false) { setCfgMsg(String(j.error || '保存失败')); return }
+          setCfgPass(''); setCfgMsg(''); setShowCfg(false); setNotice('')
+          refreshState()
+        } catch (e) { setCfgMsg(String(e.message || e)) }
+      }
+      const cfgInput = { fontSize: 13, padding: '5px 8px', borderRadius: 6, border: '1px solid var(--dsw-alias-border-l1)', background: 'var(--dsw-alias-bg-base)', color: 'inherit', outline: 'none' }
+
       return h('div', { style: { display: 'flex', flexDirection: 'column', width: '100%', height: '100%', minWidth: 0, minHeight: 0, overflow: 'hidden', background: 'var(--dsw-alias-bg-base)', color: 'var(--dsw-alias-label-primary)' } },
         h('div', { style: { display: 'flex', alignItems: 'center', gap: 10, padding: '8px 12px', borderBottom: '1px solid var(--dsw-alias-border-l1)', flexShrink: 0, flexWrap: 'wrap' } },
           h('button', { onClick: () => postCmd({ op: live.active ? 'stop' : 'start' }), style: btn(true) }, live.active ? '停止' : '开始'),
           h('button', { onClick: () => postCmd({ op: 'takeover' }), style: btn(false), title: '暂停 Live，让自己直接操作远程电脑' }, '接管'),
           h('span', { style: { fontSize: 12, color: 'var(--dsw-alias-label-secondary)' } }, statusText),
           h('span', { style: { flex: 1 } }),
+          h('button', { onClick: openCfg, style: Object.assign({}, btn(false), { padding: '5px 10px' }), title: 'GLKVM 地址和登录密码' }, '设置'),
           h('span', { style: { fontSize: 11, color: 'var(--dsw-alias-label-secondary)' } }, 'KVM ' + (st && st.connected ? '在线' : '未连接')),
         ),
+        showCfg ? h('div', { style: { display: 'flex', alignItems: 'center', gap: 8, padding: '8px 12px', borderBottom: '1px solid var(--dsw-alias-border-l1)', flexShrink: 0, flexWrap: 'wrap', background: 'var(--dsw-alias-bg-layer-1)' } },
+          h('span', { style: { fontSize: 12, color: 'var(--dsw-alias-label-secondary)' } }, 'GLKVM 地址'),
+          h('input', { value: cfgHost, onChange: (e) => setCfgHost(e.target.value), placeholder: '192.168.1.50', style: Object.assign({ width: 170 }, cfgInput) }),
+          h('span', { style: { fontSize: 12, color: 'var(--dsw-alias-label-secondary)' } }, '密码'),
+          h('input', { type: 'password', value: cfgPass, onChange: (e) => setCfgPass(e.target.value), placeholder: st && st.config && st.config.passwordSet ? '已保存，留空不改' : 'GLKVM 网页登录密码', style: Object.assign({ width: 190 }, cfgInput) }),
+          h('button', { onClick: saveCfg, style: btn(true) }, '保存'),
+          h('button', { onClick: () => setShowCfg(false), style: btn(false) }, '关闭'),
+          h('span', { style: { fontSize: 11, color: 'var(--dsw-alias-label-secondary)' } }, cfgMsg || '存在本机 ~/.dsh/kvm-live.local.json，不上传'),
+        ) : null,
         h('div', {
           ref: stageRef, tabIndex: 0,
           style: { flex: 1, minHeight: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', background: '#000', position: 'relative', outline: 'none' },

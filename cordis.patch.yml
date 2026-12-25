@@ -1,0 +1,4 @@
+- insert:
+    - id: kvm-live
+      name: 'dsh-freefall'
+      config: {}

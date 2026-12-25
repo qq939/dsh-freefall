@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "KVM Live",
+    "description": "See the GLKVM-connected computer's desktop in DSH and let an agent operate it by voice. Press Start for live mode, hold Option+Space to talk, and take over the mouse and keyboard at any time.",
+    "detail": "docs/DETAIL.md"
+  }
+}

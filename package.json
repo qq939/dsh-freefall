@@ -1,0 +1,41 @@
+{
+  "name": "dsh-freefall",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "A DSH plugin: show a GLKVM-connected desktop and let a DeepSeek agent operate it by voice or Live mode.",
+  "exports": {
+    ".": "./index.js",
+    "./client": "./client.js",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg"
+  },
+  "files": [
+    "index.js",
+    "client.js",
+    "cordis.patch.yml",
+    "locale",
+    "docs",
+    "icon.svg",
+    "README.md",
+    "LICENSE"
+  ],
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "immediately": true,
+      "inject": [
+        "@deepseek-ai/dsh-client-ui-sidebar",
+        "@deepseek-ai/dsh-client-ui-layout"
+      ]
+    }
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/qq939/dsh-freefall.git"
+  },
+  "homepage": "https://github.com/qq939/dsh-freefall"
+}

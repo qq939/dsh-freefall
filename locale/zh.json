@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "KVM Live",
+    "description": "在 DSH 里直接看到 GLKVM 对端电脑的桌面，用语音让 agent 操作它。点左上角「开始」进入 Live，按住 Option+Space 说话；可以随时动鼠标键盘接管控制权。",
+    "detail": "docs/DETAIL.md"
+  }
+}
